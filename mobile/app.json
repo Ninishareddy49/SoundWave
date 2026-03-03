@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "SoundWave Pay",
+    "slug": "soundwave-pay",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0F"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.soundwavepay.app"
+    },
+    "android": {
+      "package": "com.soundwavepay",
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.INTERNET"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-av",
+        {
+          "microphonePermission": "SoundWave Pay needs microphone access to receive payments via sound."
+        }
+      ],
+      "expo-audio"
+    ]
+  }
+}

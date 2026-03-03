@@ -1,0 +1,254 @@
+/**
+ * @file App.jsx — SoundWave Pay Entry Point
+ *
+ * Root component that:
+ *   1. Loads Poppins font family
+ *   2. Initializes SQLite database
+ *   3. Shows OnboardingScreen or MainApp based on wallet state
+ *   4. Wraps everything in NavigationContainer
+ */
+
+console.log("[SoundWave] App.jsx module loading...");
+
+import React, { useEffect, useState, useCallback } from "react";
+import {
+  View,
+  ActivityIndicator,
+  StyleSheet,
+  StatusBar,
+  Text,
+  LogBox,
+} from "react-native";
+import { NavigationContainer, DarkTheme } from "@react-navigation/native";
+import {
+  useFonts,
+  Poppins_400Regular,
+  Poppins_500Medium,
+  Poppins_600SemiBold,
+  Poppins_700Bold,
+} from "@expo-google-fonts/poppins";
+import * as SplashScreen from "expo-splash-screen";
+import "react-native-get-random-values";
+
+import Colors from "./src/constants/colors";
+import { initializeDatabase } from "./src/db/schema";
+import useWalletStore from "./src/store/useWalletStore";
+import AppNavigator from "./src/navigation/AppNavigator";
+
+console.log("[SoundWave] All imports complete");
+
+// Suppress expo-av deprecation warning
+LogBox.ignoreLogs(["expo-av"]);
+
+// Prevent splash screen from auto-hiding
+SplashScreen.preventAutoHideAsync().catch((e) =>
+  console.warn("[SoundWave] SplashScreen.preventAutoHideAsync error:", e)
+);
+
+// Build the nav theme by spreading DarkTheme so `fonts` is included (required by React Navigation v7)
+const navTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    primary: Colors.primary,
+    background: Colors.background,
+    card: Colors.card,
+    text: Colors.text,
+    border: Colors.border,
+    notification: Colors.warning,
+  },
+};
+
+/**
+ * ErrorBoundary — catches render errors that Fabric/new-arch would otherwise swallow.
+ */
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  componentDidCatch(error, errorInfo) {
+    console.error("[SoundWave] ErrorBoundary caught:", error, errorInfo);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            alignItems: "center",
+            backgroundColor: "#0A0A0F",
+            padding: 24,
+          }}
+        >
+          <Text style={{ color: "#FF4757", fontSize: 18, fontWeight: "bold", marginBottom: 12 }}>
+            App Error
+          </Text>
+          <Text style={{ color: "#FFFFFF", textAlign: "center", fontSize: 14 }}>
+            {String(this.state.error)}
+          </Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function AppInner() {
+  console.log("[SoundWave] AppInner rendering...");
+
+  const [dbReady, setDbReady] = useState(false);
+  const { isInitialized, isLoading, initialize } = useWalletStore();
+
+  let fontsLoaded = false;
+  let fontError = null;
+  try {
+    const result = useFonts({
+      Poppins_400Regular,
+      Poppins_500Medium,
+      Poppins_600SemiBold,
+      Poppins_700Bold,
+    });
+    fontsLoaded = result[0];
+    fontError = result[1] || null;
+  } catch (e) {
+    console.error("[SoundWave] useFonts crashed:", e);
+    fontError = e;
+  }
+
+  if (fontError) {
+    console.warn("[SoundWave] Font loading error:", fontError);
+  }
+
+  const [initError, setInitError] = useState(null);
+
+  /**
+   * Initialize database and load wallet state.
+   */
+  useEffect(() => {
+    console.log("[SoundWave] useEffect fired");
+    async function startup() {
+      try {
+        console.log("[SoundWave] Starting DB initialization...");
+        await initializeDatabase();
+        console.log("[SoundWave] DB initialized. Loading wallet...");
+        await initialize();
+        console.log("[SoundWave] Wallet initialized.");
+      } catch (err) {
+        console.error("[SoundWave] Startup error:", err);
+        setInitError(err.message || String(err));
+      } finally {
+        setDbReady(true);
+      }
+    }
+    startup();
+  }, [initialize]);
+
+  /**
+   * Hide splash screen once everything is loaded.
+   */
+  const onLayoutRootView = useCallback(async () => {
+    if ((fontsLoaded || fontError) && dbReady) {
+      try {
+        await SplashScreen.hideAsync();
+      } catch (e) {
+        console.warn("[SoundWave] SplashScreen.hideAsync error:", e);
+      }
+    }
+  }, [fontsLoaded, fontError, dbReady]);
+
+  console.log(
+    `[SoundWave] render state: fontsLoaded=${fontsLoaded}, dbReady=${dbReady}, initError=${initError}`
+  );
+
+  // Show loading screen while initializing
+  if (!fontsLoaded && !fontError) {
+    return (
+      <View style={styles.loading}>
+        <StatusBar
+          barStyle="light-content"
+          backgroundColor={Colors.background}
+        />
+        <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={{ color: Colors.textSecondary, marginTop: 16, fontSize: 14 }}>
+          Loading fonts…
+        </Text>
+      </View>
+    );
+  }
+
+  if (!dbReady) {
+    return (
+      <View style={styles.loading}>
+        <StatusBar
+          barStyle="light-content"
+          backgroundColor={Colors.background}
+        />
+        <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={{ color: Colors.textSecondary, marginTop: 16, fontSize: 14 }}>
+          Initializing…
+        </Text>
+      </View>
+    );
+  }
+
+  // Show error screen if startup failed
+  if (initError) {
+    return (
+      <View style={styles.loading}>
+        <StatusBar
+          barStyle="light-content"
+          backgroundColor={Colors.background}
+        />
+        <Text
+          style={{
+            color: "#FF4757",
+            margin: 20,
+            textAlign: "center",
+            fontSize: 16,
+            fontWeight: "bold",
+          }}
+        >
+          Startup Error
+        </Text>
+        <Text style={{ color: "#FFFFFF", margin: 16, textAlign: "center", fontSize: 14 }}>
+          {initError}
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.root} onLayout={onLayoutRootView}>
+      <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
+      <NavigationContainer theme={navTheme}>
+        <AppNavigator />
+      </NavigationContainer>
+    </View>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppInner />
+    </ErrorBoundary>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: Colors.background,
+  },
+  loading: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});
